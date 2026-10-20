@@ -7,12 +7,20 @@ reference implementation that produces embeddings conforming to the existing spe
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
 class EncodeRequest(BaseModel):
     text: str | None = Field(default=None, description="Raw text content.")
     url: str | None = Field(default=None, description="URL to fetch and extract text from.")
+    format: Literal["scoring", "ortb"] = Field(
+        default="scoring",
+        description="'scoring': the shape POST /score reads (float list, string type). "
+        "'ortb': the OpenRTB Agentic Audiences community extension envelope at "
+        "segment.ext.aa (Base64 little-endian float32 vector, type [2] = contextual).",
+    )
 
 
 class EmbeddingExt(BaseModel):
@@ -40,10 +48,26 @@ class EmbeddingExt(BaseModel):
     metric: str = Field(default="cosine", description="Similarity metric: cosine, dot, or l2.")
 
 
+class AgenticAudiencesExt(BaseModel):
+    """segment.ext.aa as defined by the OpenRTB Agentic Audiences community extension:
+    https://github.com/InteractiveAdvertisingBureau/openrtb/blob/main/extensions/community_extensions/agentic-audiences.md
+    """
+
+    ver: str = "1.0.0"
+    vector: str = Field(description="Base64 (RFC 4648) of little-endian IEEE 754 float32 values.")
+    dimension: int
+    model: str
+    type: list[int] = Field(default_factory=lambda: [2], description="2 = contextual.")
+
+
+class OrtbSegmentExt(BaseModel):
+    aa: AgenticAudiencesExt
+
+
 class Segment(BaseModel):
     id: str
     name: str | None = None
-    ext: EmbeddingExt
+    ext: EmbeddingExt | OrtbSegmentExt
 
 
 class ContextualData(BaseModel):

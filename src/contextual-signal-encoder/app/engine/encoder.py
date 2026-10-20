@@ -2,19 +2,29 @@
 
 from __future__ import annotations
 
+import base64
+import struct
 import uuid
 
 from app.engine.extractor import extract_text_from_url
 from app.models.encode import (
     ContextualData,
+    AgenticAudiencesExt,
     EmbeddingExt,
     EncodeRequest,
     EncodeResponse,
+    OrtbSegmentExt,
     Segment,
 )
 from app.providers.base import EmbeddingProvider
 
 MAX_WORDS = 512
+TYPE_CONTEXTUAL = 2  # OpenRTB Agentic Audiences extension: 2 = contextual
+
+
+def encode_vector_b64(values: list[float]) -> str:
+    """Little-endian float32, concatenated, standard Base64, as the ORTB extension specifies."""
+    return base64.b64encode(struct.pack(f"<{len(values)}f", *values)).decode("ascii")
 
 
 class ContextualEncoder:
@@ -38,10 +48,15 @@ class ContextualEncoder:
 
         result = await self._provider.encode_text(text)
 
-        segment = Segment(
-            id=f"ctx-{uuid.uuid4().hex[:8]}",
-            name=f"contextual-{source}",
-            ext=EmbeddingExt(
+        if request.format == "ortb":
+            ext = OrtbSegmentExt(aa=AgenticAudiencesExt(
+                vector=encode_vector_b64(result.vector),
+                dimension=result.dimension,
+                model=result.model,
+                type=[TYPE_CONTEXTUAL],
+            ))
+        else:
+            ext = EmbeddingExt(
                 vector=result.vector,
                 model=result.model,
                 dimension=result.dimension,
@@ -49,7 +64,12 @@ class ContextualEncoder:
                 version=result.version,
                 embedding_space_id=result.embedding_space_id,
                 metric=result.metric,
-            ),
+            )
+
+        segment = Segment(
+            id=f"ctx-{uuid.uuid4().hex[:8]}",
+            name=f"contextual-{source}",
+            ext=ext,
         )
 
         return EncodeResponse(

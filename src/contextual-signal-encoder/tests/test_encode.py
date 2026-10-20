@@ -131,3 +131,39 @@ class TestBasicBehavior:
             mock.return_value = "Extracted page content"
             resp = await encoder.encode(EncodeRequest(url="https://example.com"))
             assert resp.source == "url"
+
+
+class TestORTBAgenticAudiencesExtension:
+    """format="ortb" emits segment.ext.aa per the OpenRTB Agentic Audiences community extension."""
+
+    # The worked example in the extension document.
+    SPEC_FLOATS = [1.2345678, -2.5, 0.0, 3.1415927, 12345.678, -0.00012345, 42.42, -999.999, 0.000001, 987654.25]
+    SPEC_B64 = "UQaePwAAIMAAAAAA2w9JQLbmQEZbcgG5FK4pQvD/ecS9N4Y1ZCBxSQ=="
+
+    def test_vector_encoding_matches_the_extension_example(self):
+        from app.engine.encoder import encode_vector_b64
+
+        assert encode_vector_b64(self.SPEC_FLOATS) == self.SPEC_B64
+
+    @pytest.mark.asyncio
+    async def test_ortb_envelope(self):
+        import base64
+        import struct
+
+        encoder = ContextualEncoder(_mock_provider(384))
+        resp = await encoder.encode(EncodeRequest(text="NFL playoff highlights", format="ortb"))
+        aa = resp.data.segment[0].ext.aa
+        assert aa.ver == "1.0.0"
+        assert aa.type == [2]
+        assert aa.dimension == 384
+        assert aa.model == "all-MiniLM-L6-v2"
+        raw = base64.b64decode(aa.vector, validate=True)
+        assert len(raw) == 384 * 4
+        assert len(struct.unpack("<384f", raw)) == 384
+
+    @pytest.mark.asyncio
+    async def test_default_is_still_the_scoring_shape(self):
+        encoder = ContextualEncoder(_mock_provider())
+        resp = await encoder.encode(EncodeRequest(text="NFL playoff highlights"))
+        assert isinstance(resp.data.segment[0].ext.vector, list)
+        assert resp.data.segment[0].ext.type == "context"

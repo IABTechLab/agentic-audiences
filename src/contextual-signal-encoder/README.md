@@ -46,6 +46,39 @@ curl -X POST http://localhost:8081/encode \
 
 The `version`, `embedding_space_id`, and `metric` fields come from `embedding_format.schema.json`. The `data` object plugs directly into the scoring service as a `user.data[]` entry.
 
+## OpenRTB output (`"format": "ortb"`)
+
+To put the signal in a bid request, ask for the [OpenRTB Agentic Audiences community extension](https://github.com/InteractiveAdvertisingBureau/openrtb/blob/main/extensions/community_extensions/agentic-audiences.md) envelope. The vector moves to `segment.ext.aa`, encoded as Base64 of little-endian float32 values, and `type` is `[2]` (contextual):
+
+```bash
+curl -X POST http://localhost:8081/encode \
+  -H "Content-Type: application/json" \
+  -d '{"text": "NFL playoff predictions: Chiefs vs Bills", "format": "ortb"}'
+```
+
+```json
+{
+  "data": {
+    "id": "contextual-signal-encoder",
+    "name": "contextual-embeddings",
+    "segment": [{
+      "id": "ctx-a1b2c3d4",
+      "ext": {
+        "aa": {
+          "ver": "1.0.0",
+          "vector": "UQaePwAAIMAAAAAA2w9JQ...",
+          "dimension": 384,
+          "model": "all-MiniLM-L6-v2",
+          "type": [2]
+        }
+      }
+    }]
+  }
+}
+```
+
+The default (`"format": "scoring"`) keeps the float-list shape that `POST /score` reads today. The tests check the Base64 encoding against the extension document's own worked example.
+
 ## Adding a private-lane provider
 
 ```python
